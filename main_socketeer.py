@@ -7,6 +7,7 @@
 # ----------------------------------------------------------------------------------------------
 
 import time
+from pathlib import Path
 import pyautogui
 from pynput.mouse import Button, Controller as MouseController
 import keyboard
@@ -16,7 +17,7 @@ import pytesseract
 import winsound
 from automation_engine import (capture_screen_area, find_and_click_chat_button, warehouse_coor,
                                inventory_coor, find_target_client, socketed_item_coor,
-                               get_cq_map_coordinates,
+                               get_active_window_region_from_target_client, get_cq_map_coordinates,
                                validate_chat)
 from file_processing import save_excel_with_formatting, read_excel_counters
 from image_processing_engine import extract_text_from_image
@@ -30,7 +31,7 @@ excel_file = r'Accountant.xlsx'  # Update with your path
 
 # Global values for Image Processing - Stopping at first successful socket
 char_name = 'Lao'  # Current Character: Lao, BeWater
-socketed_item = 'necklace'
+socketed_item = 'boots'
 characters = ['BeWater', 'Arsonist', 'Lao', 'TheHunt(er)', 'Old-Shepherd']  # All user Characters used for Socketing
 search_words = [char_name, 'Amazing!', 'socket', 'first', 'upgraded']  # Replace with actual words
 
@@ -44,13 +45,12 @@ coord_type = 'Default'
 Shopkeeper_X, Shopkeeper_Y = get_coord('Shop', coord_type)
 Warehouse_X, Warehouse_Y = get_coord('Warehouse', coord_type)
 Artisan_Wind_X, Artisan_Wind_Y = get_coord('Artisan_Wind', coord_type)
-Upgrade_X, Upgrade_Y = get_coord('Upgrade', coord_type)
 
 # In case someone blocking head - 305 default head value, 285 body
 # Warehouse_Y += 20
 
 # Set No. Of Socketing cycles. ( Recommended = 3 )
-socketing_cycles = 3
+socketing_cycles = 1
 
 # Setting Global Empty variables
 B1_X = 0
@@ -236,6 +236,7 @@ def socketing_task():
         B1_X, B1_Y
 
     socketing_cycle_no = 1
+    upgrade_button = None
     try:
         while script_running and socketing_cycle_no <= socketing_cycles:
             if check_stop():
@@ -308,7 +309,10 @@ def socketing_task():
                     pyautogui.keyUp('shift')
                     if check_stop():
                         raise StopScriptException()
-                    pyautogui.moveTo(Upgrade_X, Upgrade_Y, duration=random_interval)  # Upgrade
+                    if upgrade_button is None:
+                        upgrade_button = mapping_upgrade()
+                        check_stop()
+                    pyautogui.moveTo(*upgrade_button, duration=random_interval)  # Upgrade
                     counter_meteors += 1
                     pyautogui.click()
 
@@ -377,6 +381,28 @@ def mapping_inventory_and_shop():
     shopkeeper_buy_20_x, shopkeeper_buy_20_y = socketed_item_x + 34, socketed_item_y + 47
 
     pyautogui.press('esc')
+
+
+def mapping_upgrade():
+    print("Mapping the Upgrade button..")
+    title_image = Path(__file__).parent / 'Images' / 'TheSocketeer_images' / 'improve_title.png'
+    # Sleep some time to allow next game action registered properly
+    time.sleep(0.5)
+    for _ in range(12):
+        region = get_active_window_region_from_target_client(char_name)
+        if region:
+            try:
+                title = pyautogui.locateCenterOnScreen(str(title_image), region=region, confidence=0.93)
+            except pyautogui.ImageNotFoundException:
+                title = None
+            if title is not None:
+                # The Upgrade button is centered 100 pixels below the IMPROVE title.
+                button = (title.x, title.y + 100)
+                print(f"Mapped Upgrade to {button}.")
+                return button
+        time.sleep(0.25)
+    print("Could not map Upgrade in the open IMPROVE panel. Stopping.")
+    raise StopScriptException()
 
 
 def mapping_warehouse():
